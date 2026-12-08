@@ -2,6 +2,7 @@ package org.taktik.icure.be.ehealth.logic.kmehr.smf.impl.v23g
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -21,8 +22,11 @@ import org.taktik.icure.asynclogic.HealthcarePartyLogic
 import org.taktik.icure.asynclogic.InsuranceLogic
 import org.taktik.icure.asynclogic.PatientLogic
 import org.taktik.icure.asynclogic.UserLogic
+import org.taktik.icure.domain.result.ImportResult
+import org.taktik.icure.entities.Contact
 import org.taktik.icure.entities.HealthcareParty
 import org.taktik.icure.entities.User
+import org.taktik.icure.entities.embed.Service
 
 class SoftwareMedicalFileImportTest : StringSpec({
 
@@ -183,4 +187,102 @@ class SoftwareMedicalFileImportTest : StringSpec({
 		// saveToDatabase = false, so we never persist anything.
 		coVerify(exactly = 0) { healthcarePartyLogic.createHealthcareParty(any()) }
 	}
+
+	"All the versions of an item share one service id, even when the new version comes first in the file" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val medications = res.ctcs.flatMap { it.services }.filter { it.hasTag("CD-ITEM", "medication") }
+		val bisoprolol = medications.filter { it.medicinalProductName() == "Bisoprolol EG 2,5 mg" }
+		bisoprolol shouldHaveSize 2
+		bisoprolol.map { it.id }.distinct() shouldHaveSize 1
+
+		val thyroxine = medications.single { it.medicinalProductName() == "L-Thyroxine 100" }
+		thyroxine.id shouldNotBe bisoprolol.first().id
+	}
+
+	"Only the newest version of a document is imported, named after the title of its transaction" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val report = res.ctcs.single { it.hasTransactionTag("report") }
+		val document = report.services.single { it.hasTag("CD-ITEM-EXT", "document") }
+		document.content["fr"]?.stringValue shouldBe "Neurologie, pas de neuropathie périphérique"
+		res.documents.map { it.name } shouldContainExactlyInAnyOrder
+			listOf("Neurologie, pas de neuropathie périphérique", "unnamed_document", "Note A", "Note B")
+	}
+
+	"A document whose transaction has no title keeps its previous name" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val labResult = res.ctcs.single { it.hasTransactionTag("labresult") }
+		labResult.services.single { it.hasTag("CD-ITEM-EXT", "document") }.content["fr"]?.stringValue shouldBe
+			"unnamed_document"
+	}
+
+	"The conclusion of a report is imported as a service of the report contact" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val report = res.ctcs.single { it.hasTransactionTag("report") }
+		val conclusion = report.services.single { it.hasTag("CD-ITEM", "conclusion") }
+		conclusion.content["fr"]?.stringValue shouldBe
+			"Pas d'arguments en faveur d'une neuropathie périphérique significative."
+		val document = report.services.single { it.hasTag("CD-ITEM-EXT", "document") }
+		report.subContacts.single().services.map { it.serviceId } shouldContainExactlyInAnyOrder
+			listOf(document.id, conclusion.id)
+	}
+
+	"A contact person is imported with its name and relationship" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val contactPerson = res.ctcs.flatMap { it.services }.single { it.hasTag("CD-ITEM", "contactperson") }
+		contactPerson.content["fr"]?.stringValue shouldBe "Vets, Pascale"
+		contactPerson.hasTag("CD-CONTACT-PERSON", "other") shouldBe true
+	}
+
+	"Version links that loop keep every version" {
+		val res = importTestPmf("pmf-versions-and-reports.xml")
+
+		val notes = res.ctcs.filter { it.hasTransactionTag("note") }
+		notes shouldHaveSize 2
+		notes.flatMap { it.services }.filter { it.hasTag("CD-ITEM", "conclusion") } shouldHaveSize 2
+	}
 })
+
+private suspend fun importTestPmf(resource: String): ImportResult {
+	val healthcarePartyLogic = mockk<HealthcarePartyLogic>(relaxed = true)
+	every { healthcarePartyLogic.listHealthcarePartiesByName(any()) } returns emptyFlow()
+	every { healthcarePartyLogic.listHealthcarePartiesByNihii(any()) } returns emptyFlow()
+	every { healthcarePartyLogic.listHealthcarePartiesBySsin(any()) } returns emptyFlow()
+	coEvery { healthcarePartyLogic.getHealthcareParty(any()) } returns null
+
+	val importer = SoftwareMedicalFileImport(
+		patientLogic = mockk<PatientLogic>(relaxed = true),
+		userLogic = mockk<UserLogic>(relaxed = true),
+		healthcarePartyLogic = healthcarePartyLogic,
+		healthElementLogic = mockk<HealthElementLogic>(relaxed = true),
+		contactLogic = mockk<ContactLogic>(relaxed = true),
+		documentLogic = mockk<DocumentLogic>(relaxed = true),
+		formLogic = mockk<FormLogic>(relaxed = true),
+		formTemplateLogic = mockk<FormTemplateLogic>(relaxed = true),
+		insuranceLogic = mockk<InsuranceLogic>(relaxed = true),
+		idGenerator = UUIDGenerator(),
+	)
+	val xml = checkNotNull(SoftwareMedicalFileImportTest::class.java.getResourceAsStream(resource)) {
+		"Test resource $resource is missing"
+	}.readBytes()
+
+	return importer.importSMF(
+		inputData = xml,
+		author = User(id = "test-user", healthcarePartyId = "test-hcp-id"),
+		language = "fr",
+		saveToDatabase = false,
+		mappings = emptyMap(),
+		dest = null,
+	).single()
+}
+
+private fun Service.hasTag(type: String, code: String): Boolean = tags.any { it.type == type && it.code == code }
+
+private fun Service.medicinalProductName(): String? =
+	content.values.firstNotNullOfOrNull { it.medicationValue?.medicinalProduct?.intendedname }
+
+private fun Contact.hasTransactionTag(code: String): Boolean = tags.any { it.type == "CD-TRANSACTION" && it.code == code }

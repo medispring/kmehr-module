@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CareConnect-like PMF: the new version of an item or a document is written BEFORE the version it replaces,
+  reports carry a title (<text>) and a conclusion item, and a contact person is exported as a <person>.
+  The last two notes come from a broken export: their items and the notes themselves claim to be a new version of
+  each other. Nothing may be lost.
+-->
+<kmehrmessage xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://www.ehealth.fgov.be/standards/kmehr/schema/v1">
+  <header>
+    <standard>
+      <cd S="CD-STANDARD" SV="1.7">20131001</cd>
+      <specialisation>
+        <cd S="CD-MESSAGE" SV="1.0">gppatientmigration</cd>
+        <version>1.0</version>
+      </specialisation>
+    </standard>
+    <id S="ID-KMEHR" SV="1.0">14798636004.c3a1d7f2-0000-4000-8000-000000000001</id>
+    <date>2026-11-11</date>
+    <time>15:50:37</time>
+    <sender>
+      <hcparty>
+        <id S="LOCAL" SV="0.0" SL="Other">Other</id>
+        <cd S="CD-HCPARTY" SV="1.6">application</cd>
+        <name>Other</name>
+      </hcparty>
+    </sender>
+    <recipient>
+      <hcparty>
+        <cd S="CD-HCPARTY" SV="1.6">application</cd>
+        <name>Medispring</name>
+      </hcparty>
+    </recipient>
+  </header>
+  <folder>
+    <id S="ID-KMEHR" SV="1.0">1</id>
+    <patient>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">patient-1</id>
+      <firstname>test</firstname>
+      <familyname>test</familyname>
+      <birthdate>
+        <date>1945-10-28</date>
+      </birthdate>
+      <sex>
+        <cd S="CD-SEX" SV="1.0">female</cd>
+      </sex>
+    </patient>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">1</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-consultation</id>
+      <cd S="CD-TRANSACTION" SV="1.5">contactreport</cd>
+      <date>2020-12-03</date>
+      <time>18:13:06</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">1</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">med-v2</id>
+        <cd S="CD-ITEM" SV="1.6">medication</cd>
+        <content>
+          <medicinalproduct>
+            <intendedname>Bisoprolol EG 2,5 mg</intendedname>
+          </medicinalproduct>
+        </content>
+        <beginmoment>
+          <date>2020-04-23</date>
+        </beginmoment>
+        <lifecycle>
+          <cd S="CD-LIFECYCLE" SV="1.6">inactive</cd>
+        </lifecycle>
+        <recorddatetime>2020-12-03T18:13:06</recorddatetime>
+        <lnk TYPE="isanewversionof" URL="//item[id[@SL=&quot;MF-ID&quot; and .=&quot;med-v1&quot;]]"></lnk>
+      </item>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">2</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">med-v1</id>
+        <cd S="CD-ITEM" SV="1.6">medication</cd>
+        <content>
+          <medicinalproduct>
+            <intendedname>Bisoprolol EG 2,5 mg</intendedname>
+          </medicinalproduct>
+        </content>
+        <beginmoment>
+          <date>2020-04-23</date>
+        </beginmoment>
+        <lifecycle>
+          <cd S="CD-LIFECYCLE" SV="1.6">active</cd>
+        </lifecycle>
+        <recorddatetime>2020-11-19T14:46:21</recorddatetime>
+      </item>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">3</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">med-alone</id>
+        <cd S="CD-ITEM" SV="1.6">medication</cd>
+        <content>
+          <medicinalproduct>
+            <intendedname>L-Thyroxine 100</intendedname>
+          </medicinalproduct>
+        </content>
+        <beginmoment>
+          <date>2019-01-10</date>
+        </beginmoment>
+        <lifecycle>
+          <cd S="CD-LIFECYCLE" SV="1.6">active</cd>
+        </lifecycle>
+        <recorddatetime>2020-11-19T14:46:21</recorddatetime>
+      </item>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">4</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">contact-person-1</id>
+        <cd S="CD-ITEM" SV="1.6">contactperson</cd>
+        <cd S="CD-CONTACT-PERSON" SV="1.1">other</cd>
+        <content>
+          <person>
+            <id S="LOCAL" SV="1.0" SL="MF-ID">person-1</id>
+            <firstname>Pascale</firstname>
+            <familyname>Vets</familyname>
+            <sex>
+              <cd S="CD-SEX" SV="1.0">unknown</cd>
+            </sex>
+          </person>
+        </content>
+        <recorddatetime>2026-05-06T14:03:21</recorddatetime>
+      </item>
+    </transaction>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">2</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-report-v2</id>
+      <cd S="CD-TRANSACTION" SV="1.5">report</cd>
+      <date>2024-03-12</date>
+      <time>10:00:00</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <lnk TYPE="multimedia" MEDIATYPE="text/plain">UmFwcG9ydCBkZSBuZXVyb2xvZ2ll</lnk>
+      <text L="nl">Neurologie, pas de neuropathie périphérique</text>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">1</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">conclusion-1</id>
+        <cd S="CD-ITEM" SV="1.6">conclusion</cd>
+        <content>
+          <text L="fr">Pas d'arguments en faveur d'une neuropathie périphérique significative.</text>
+        </content>
+        <recorddatetime>2024-03-12T10:05:00</recorddatetime>
+      </item>
+      <lnk TYPE="isanewversionof" URL="//transaction[id[@SL=&quot;MF-ID&quot; and .=&quot;trn-report-v1&quot;]]"></lnk>
+      <recorddatetime>2024-03-14T09:00:00</recorddatetime>
+    </transaction>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">3</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-report-v1</id>
+      <cd S="CD-TRANSACTION" SV="1.5">report</cd>
+      <date>2024-03-12</date>
+      <time>10:00:00</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <lnk TYPE="multimedia" MEDIATYPE="text/plain">UmFwcG9ydCBkZSBuZXVyb2xvZ2ll</lnk>
+      <text L="nl">Neurologie</text>
+      <recorddatetime>2024-03-12T10:00:00</recorddatetime>
+    </transaction>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">4</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-labresult</id>
+      <cd S="CD-TRANSACTION" SV="1.5">labresult</cd>
+      <date>2024-05-02</date>
+      <time>08:00:00</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <lnk TYPE="multimedia" MEDIATYPE="text/plain">UsOpc3VsdGF0cyBkZSBsYWJv</lnk>
+      <recorddatetime>2024-05-02T08:00:00</recorddatetime>
+    </transaction>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">5</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-a</id>
+      <cd S="CD-TRANSACTION" SV="1.5">note</cd>
+      <date>2024-03-12</date>
+      <time>10:00:00</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <lnk TYPE="multimedia" MEDIATYPE="text/plain">UmFwcG9ydCBB</lnk>
+      <text L="fr">Note A</text>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">1</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">item-a</id>
+        <cd S="CD-ITEM" SV="1.6">conclusion</cd>
+        <content>
+          <text L="fr">Conclusion A</text>
+        </content>
+        <lnk TYPE="isanewversionof" URL="//item[id[@SL=&quot;MF-ID&quot; and .=&quot;item-b&quot;]]"></lnk>
+      </item>
+      <lnk TYPE="isanewversionof" URL="//transaction[id[@SL=&quot;MF-ID&quot; and .=&quot;trn-b&quot;]]"></lnk>
+    </transaction>
+    <transaction>
+      <id S="ID-KMEHR" SV="1.0">6</id>
+      <id S="LOCAL" SV="1.0" SL="MF-ID">trn-b</id>
+      <cd S="CD-TRANSACTION" SV="1.5">note</cd>
+      <date>2024-03-12</date>
+      <time>10:00:00</time>
+      <author>
+        <hcparty>
+          <id S="ID-HCPARTY" SV="1.0">14798636004</id>
+          <cd S="CD-HCPARTY" SV="1.6">persphysician</cd>
+          <firstname>test</firstname>
+          <familyname>test</familyname>
+        </hcparty>
+      </author>
+      <iscomplete>true</iscomplete>
+      <isvalidated>true</isvalidated>
+      <lnk TYPE="multimedia" MEDIATYPE="text/plain">UmFwcG9ydCBC</lnk>
+      <text L="fr">Note B</text>
+      <item>
+        <id S="ID-KMEHR" SV="1.0">1</id>
+        <id S="LOCAL" SV="1.0" SL="MF-ID">item-b</id>
+        <cd S="CD-ITEM" SV="1.6">conclusion</cd>
+        <content>
+          <text L="fr">Conclusion B</text>
+        </content>
+        <lnk TYPE="isanewversionof" URL="//item[id[@SL=&quot;MF-ID&quot; and .=&quot;item-a&quot;]]"></lnk>
+      </item>
+      <lnk TYPE="isanewversionof" URL="//transaction[id[@SL=&quot;MF-ID&quot; and .=&quot;trn-a&quot;]]"></lnk>
+    </transaction>
+  </folder>
+</kmehrmessage>

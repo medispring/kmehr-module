@@ -200,7 +200,7 @@ class SoftwareMedicalFileImport(
 				res.patient = patient
 				res.ctcs =
 					folder.transactions
-						.filter { !kmehrIndex.isChildTransaction(it) }
+						.filter { !kmehrIndex.isChildTransaction(it) && !kmehrIndex.isSupersededTransaction(it) }
 						.mapNotNull { trn ->
 							parseTransaction(
 								trn,
@@ -609,13 +609,13 @@ class SoftwareMedicalFileImport(
 		val trnAuthorHcpId = extractTransactionAuthor(trn, saveToDatabase, author, v)
 		val trnTypeCd = trn.cds.find { it.s == CDTRANSACTIONschemes.CD_TRANSACTION_TYPE }?.value
 
-		val services =
+		val documentServices =
 			trn.headingsAndItemsAndTexts
 				?.filterIsInstance<LnkType>()
 				?.filter { it.type == CDLNKvalues.MULTIMEDIA && it.url == null }
 				?.map { lnk ->
 					val docName =
-						trn.cds.firstOrNull { it.s == CDTRANSACTIONschemes.CD_TRANSACTION }?.dn ?: trnTypeCd
+						trn.title() ?: trn.cds.firstOrNull { it.s == CDTRANSACTIONschemes.CD_TRANSACTION }?.dn ?: trnTypeCd
 						?: "unnamed_document"
 					val svcRecordDateTime =
 						trn.recorddatetime
@@ -710,6 +710,7 @@ class SoftwareMedicalFileImport(
 							),
 					)
 				} ?: listOf()
+		val services = documentServices + parseDocumentConclusions(trn, author, trnAuthorHcpId, language, mappings, kmehrIndex)
 
 		val contactDate = extractTransactionDateTime(trn)
 		val trnCd = trn.cds.find { it.s == CDTRANSACTIONschemes.CD_TRANSACTION }?.value
@@ -800,6 +801,27 @@ class SoftwareMedicalFileImport(
 			subContacts = simplifiedSubContacts,
 		)
 	}
+
+	/**
+	 * Parses the conclusion items of a document transaction (report, note, result) as services of its contact.
+	 */
+	private fun parseDocumentConclusions(
+		trn: TransactionType,
+		author: User,
+		trnAuthorHcpId: String,
+		language: String,
+		mappings: Map<String, List<ImportMapping>>,
+		kmehrIndex: KmehrMessageIndex,
+	): List<Service> =
+		trn
+			.findItems { item -> item.cds.find { it.s == CDITEMschemes.CD_ITEM }?.value == "conclusion" }
+			.map { item ->
+				val (label, tags) = mapItem(item, mappings, language)
+				val cdItem = tags.find { it.type == "CD-ITEM" }?.code ?: "conclusion"
+				parseGenericItem(cdItem, label, item, author, trnAuthorHcpId, language, kmehrIndex).let { service ->
+					service.copy(tags = service.tags + tags.filter { it.type != "CD-ITEM" })
+				}
+			}
 
 	/**
 	 * Extracts all the utis from a LnkType.
@@ -1881,6 +1903,11 @@ class SoftwareMedicalFileImport(
 								Content(booleanValue = it.isBoolean)
 							}
 
+					(item.contents.any { it.person != null }) ->
+						item.contents
+							.firstNotNullOfOrNull { it.person?.fullName() }
+							?.let { Content(stringValue = it) }
+
 					else -> null
 				}?.let { mapOf(language to it) } ?: mapOf(),
 		)
@@ -2412,6 +2439,7 @@ data class KmehrMessageIndex(
 	val parentOf: PersistentMap<String, List<String>> = persistentHashMapOf(),
 	val approachFor: PersistentMap<String, List<String>> = persistentHashMapOf(),
 	val attestationOf: PersistentMap<String, List<String>> = persistentHashMapOf(),
+	val supersededTransactionIds: Set<String> = setOf(),
 	val formIdMask: UUID =
 		UUID
 			.randomUUID()
@@ -2421,6 +2449,9 @@ data class KmehrMessageIndex(
 	fun isChildTransaction(trn: TransactionType?) = trn?.let { getTransactionMFID(it)?.let { mfid -> childOf.containsKey(mfid) } } ?: false
 
 	fun children(trn: TransactionType?) = trn?.let { getTransactionMFID(it)?.let { mfid -> parentOf[mfid] } } ?: listOf()
+
+	fun isSupersededTransaction(trn: TransactionType?) =
+		trn?.let { getTransactionMFID(it)?.let { mfid -> supersededTransactionIds.contains(mfid) } } ?: false
 }
 
 /**
@@ -2437,10 +2468,19 @@ fun simplifySubContacts(scts: Collection<SubContact>): Collection<SubContact> =
 /**
  * Checks that all the Items and Transactions in the SMF have a unique MF-ID. If two items/transactions have the same
  * ID, we have no other choice but to link to one of them (the last one in this case).
+ * All the versions of an item (isanewversionof) share one id, whatever their order in the message. Transactions
+ * replaced by a newer version present in the message are flagged as superseded.
  * @param idGenerator The UUIDGenerator.
  * @return The Updated KmEHR message.
  */
-fun Kmehrmessage.performIndexation(idGenerator: UUIDGenerator) =
+fun Kmehrmessage.performIndexation(idGenerator: UUIDGenerator): KmehrMessageIndex =
+	indexItemsAndTransactions(idGenerator, indexItemVersionChains(idGenerator))
+		.copy(supersededTransactionIds = findSupersededTransactionIds())
+
+private fun Kmehrmessage.indexItemsAndTransactions(
+	idGenerator: UUIDGenerator,
+	itemVersionIds: Map<String, UUID>,
+): KmehrMessageIndex =
 	this.folders.fold(KmehrMessageIndex()) { folderKmi, folder ->
 		folder.transactions.fold(folderKmi) { transactionKmi, trn ->
 			val tmfId = getTransactionMFID(trn)
@@ -2483,12 +2523,11 @@ fun Kmehrmessage.performIndexation(idGenerator: UUIDGenerator) =
 			) { kmi, item ->
 				val mfId = getItemMFID(item)
 
-				val previousVersion =
-					item.lnks
-						.find { (it.type == CDLNKvalues.ISANEWVERSIONOF) && it.url != null }
-						?.url
-						?.let { extractMFIDFromUrl(it) }
-				val id = previousVersion?.let { kmi.itemIds[it]?.first } ?: idGenerator.newGUID()
+				val previousVersion = item.previousVersionMFID()
+				val id =
+					(mfId ?: previousVersion)?.let { itemVersionIds[it] }
+						?: previousVersion?.let { kmi.itemIds[it]?.first }
+						?: idGenerator.newGUID()
 
 				val links =
 					item.lnks
@@ -2546,6 +2585,82 @@ fun Kmehrmessage.performIndexation(idGenerator: UUIDGenerator) =
 			}
 		}
 	}
+
+/**
+ * Gives one id to all the versions of an item linked by isanewversionof: some software write the new version of an
+ * item before the version it replaces. Items whose version links loop are left out.
+ * @return the chain id of every MF-ID that takes part in a version chain.
+ */
+private fun Kmehrmessage.indexItemVersionChains(idGenerator: UUIDGenerator): Map<String, UUID> {
+	val previousVersionOf: Map<String, String> =
+		folders
+			.flatMap { it.transactions }
+			.flatMap { it.findItems() }
+			.mapNotNull { item -> getItemMFID(item)?.let { mfId -> item.previousVersionMFID()?.let { mfId to it } } }
+			.toMap()
+	val idOfFirstVersion = mutableMapOf<String, UUID>()
+	return (previousVersionOf.keys + previousVersionOf.values)
+		.mapNotNull { mfId ->
+			firstVersionOf(mfId, previousVersionOf)?.let { firstVersion ->
+				mfId to idOfFirstVersion.getOrPut(firstVersion) { idGenerator.newGUID() }
+			}
+		}.toMap()
+}
+
+/**
+ * Some software export every version of a document (isanewversionof): only the newest one must be imported.
+ * @return the MF-IDs of the transactions replaced by a newer version present in the message.
+ */
+private fun Kmehrmessage.findSupersededTransactionIds(): Set<String> {
+	val transactions = folders.flatMap { it.transactions }
+	val previousVersionOf: Map<String, String> =
+		transactions
+			.mapNotNull { trn -> getTransactionMFID(trn)?.let { mfId -> trn.previousVersionMFID()?.let { mfId to it } } }
+			.toMap()
+	val transactionIds = transactions.mapNotNull { getTransactionMFID(it) }.toSet()
+	return previousVersionOf.values
+		.filter { it in transactionIds && firstVersionOf(it, previousVersionOf) != null }
+		.toSet()
+}
+
+/** @return the MF-ID of the first version of [mfId], or null when the isanewversionof links loop. */
+private fun firstVersionOf(
+	mfId: String,
+	previousVersionOf: Map<String, String>,
+): String? {
+	val visited = mutableSetOf(mfId)
+	var current = mfId
+	while (true) {
+		val previous = previousVersionOf[current] ?: return current
+		if (!visited.add(previous)) return null
+		current = previous
+	}
+}
+
+private fun ItemType.previousVersionMFID(): String? =
+	lnks
+		.find { it.type == CDLNKvalues.ISANEWVERSIONOF && it.url != null }
+		?.url
+		?.let { extractMFIDFromUrl(it) }
+
+private fun TransactionType.previousVersionMFID(): String? =
+	headingsAndItemsAndTexts
+		.filterIsInstance<LnkType>()
+		.find { it.type == CDLNKvalues.ISANEWVERSIONOF && it.url != null }
+		?.url
+		?.let { extractMFIDFromUrl(it) }
+
+/** "family name, first names": the comma lets the importer tell both parts apart. */
+private fun PersonType.fullName(): String? {
+	val familyName: String = familyname?.trim().orEmpty()
+	val firstNames: String = firstnames.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+	return listOf(familyName, firstNames).filter { it.isNotEmpty() }.joinToString(", ").takeIf { it.isNotEmpty() }
+}
+
+private fun TransactionType.title(): String? =
+	headingsAndItemsAndTexts
+		.filterIsInstance<TextType>()
+		.firstNotNullOfOrNull { text -> text.value?.trim()?.takeIf { it.isNotEmpty() } }
 
 private fun selector(
 	headingsAndItemsAndTexts: MutableList<Serializable>,
